@@ -35,6 +35,38 @@
           "granularity": "Le quart d'heure suit au plus près le prix du marché."
         }
       },
+      "classic": {
+        "title": "Fournisseur classique",
+        "description": "EDF ou un autre fournisseur classique : aucune requête Sobry n'est faite, les prix viennent de votre contrat.",
+        "data": {
+          "classic_tariff": "Tarif"
+        }
+      },
+      "classic_prices": {
+        "title": "Prix du contrat",
+        "description": "Les prix de votre contrat, lus sur votre facture, en €/kWh TTC.",
+        "data": {
+          "base_price": "Prix, toute la journée",
+          "hp_price": "Prix heures pleines (HP)",
+          "hc_price": "Prix heures creuses (HC)",
+          "hc_start": "Début des heures creuses",
+          "hc_end": "Fin des heures creuses",
+          "tempo_blue_hp": "Jour bleu, heures pleines",
+          "tempo_blue_hc": "Jour bleu, heures creuses",
+          "tempo_white_hp": "Jour blanc, heures pleines",
+          "tempo_white_hc": "Jour blanc, heures creuses",
+          "tempo_red_hp": "Jour rouge, heures pleines",
+          "tempo_red_hc": "Jour rouge, heures creuses",
+          "tempo_color_entity": "Entité donnant la couleur Tempo du jour",
+          "granularity": "Pas des prix"
+        },
+        "data_description": {
+          "hc_start": "En général 22:00. Même début et fin : pas d'heures creuses, le prix des heures pleines s'applique toute la journée.",
+          "hc_end": "En général 06:00. Une fin avant le début fait une fenêtre de nuit.",
+          "tempo_color_entity": "Facultatif. Un capteur, input_select ou input_text contenant bleu, blanc ou rouge (blue, white, red), par exemple depuis une intégration Tempo ; la couleur de demain est lue dans son attribut « tomorrow » ou « demain ». Sans entité, tous les jours sont supposés bleus.",
+          "granularity": "Le quart d'heure suit au plus près les bornes du tarif."
+        }
+      },
       "reauth_confirm": {
         "title": "Clé API Sobry refusée",
         "description": "Sobry a refusé la clé API : elle a été révoquée ou a expiré. Saisissez une nouvelle clé, ou laissez le champ vide pour utiliser les prix publics.",
@@ -87,6 +119,38 @@
         "data_description": {
           "api_key": "Clé personnelle de votre compte Sobry. Pour revenir aux prix publics plus tard, choisissez-les dans Configurer.",
           "granularity": "Le quart d'heure suit au plus près le prix du marché."
+        }
+      },
+      "classic": {
+        "title": "Fournisseur classique",
+        "description": "EDF ou un autre fournisseur classique : aucune requête Sobry n'est faite, les prix viennent de votre contrat.",
+        "data": {
+          "classic_tariff": "Tarif"
+        }
+      },
+      "classic_prices": {
+        "title": "Prix du contrat",
+        "description": "Les prix de votre contrat, lus sur votre facture, en €/kWh TTC.",
+        "data": {
+          "base_price": "Prix, toute la journée",
+          "hp_price": "Prix heures pleines (HP)",
+          "hc_price": "Prix heures creuses (HC)",
+          "hc_start": "Début des heures creuses",
+          "hc_end": "Fin des heures creuses",
+          "tempo_blue_hp": "Jour bleu, heures pleines",
+          "tempo_blue_hc": "Jour bleu, heures creuses",
+          "tempo_white_hp": "Jour blanc, heures pleines",
+          "tempo_white_hc": "Jour blanc, heures creuses",
+          "tempo_red_hp": "Jour rouge, heures pleines",
+          "tempo_red_hc": "Jour rouge, heures creuses",
+          "tempo_color_entity": "Entité donnant la couleur Tempo du jour",
+          "granularity": "Pas des prix"
+        },
+        "data_description": {
+          "hc_start": "En général 22:00. Même début et fin : pas d'heures creuses, le prix des heures pleines s'applique toute la journée.",
+          "hc_end": "En général 06:00. Une fin avant le début fait une fenêtre de nuit.",
+          "tempo_color_entity": "Facultatif. Un capteur, input_select ou input_text contenant bleu, blanc ou rouge (blue, white, red), par exemple depuis une intégration Tempo ; la couleur de demain est lue dans son attribut « tomorrow » ou « demain ». Sans entité, tous les jours sont supposés bleus.",
+          "granularity": "Le quart d'heure suit au plus près les bornes du tarif."
         }
       }
     },
@@ -233,7 +297,15 @@
       "options": {
         "public_c5": "Prix publics, contrat jusqu'à 36 kVA (C5)",
         "public_c4": "Prix publics, contrat de plus de 36 kVA (C4)",
-        "api_key": "Mes prix Sobry, avec une clé API"
+        "api_key": "Mes prix Sobry, avec une clé API",
+        "classic": "Un fournisseur classique (EDF…), prix lus sur mon contrat"
+      }
+    },
+    "classic_tariff": {
+      "options": {
+        "base": "Prix fixe (tarif base), un prix toute la journée",
+        "hphc": "Heures pleines / heures creuses (HP/HC)",
+        "tempo": "Tempo EDF, jours bleus, blancs et rouges"
       }
     },
     "turpe": {

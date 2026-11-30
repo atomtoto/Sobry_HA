@@ -35,6 +35,38 @@
           "granularity": "Every 15 minutes follows the market price most closely."
         }
       },
+      "classic": {
+        "title": "Classic provider",
+        "description": "EDF or another classic provider: no Sobry request is made, the prices come from your contract.",
+        "data": {
+          "classic_tariff": "Tariff"
+        }
+      },
+      "classic_prices": {
+        "title": "Prices of the contract",
+        "description": "The prices of your contract, as read on your bill, in €/kWh TTC.",
+        "data": {
+          "base_price": "Price, all day",
+          "hp_price": "Peak price (HP)",
+          "hc_price": "Off-peak price (HC)",
+          "hc_start": "Off-peak start",
+          "hc_end": "Off-peak end",
+          "tempo_blue_hp": "Blue day, peak hours",
+          "tempo_blue_hc": "Blue day, off-peak hours",
+          "tempo_white_hp": "White day, peak hours",
+          "tempo_white_hc": "White day, off-peak hours",
+          "tempo_red_hp": "Red day, peak hours",
+          "tempo_red_hc": "Red day, off-peak hours",
+          "tempo_color_entity": "Entity giving the Tempo colour of the day",
+          "granularity": "Price step"
+        },
+        "data_description": {
+          "hc_start": "Usually 22:00. The same start and end means no off-peak hours: the peak price applies all day.",
+          "hc_end": "Usually 06:00. An end before the start makes an overnight window.",
+          "tempo_color_entity": "Optional. A sensor, input_select or input_text holding blue, white or red (bleu, blanc, rouge), for example from a Tempo integration; tomorrow's colour is read from its \"tomorrow\" or \"demain\" attribute. Without it, every day is assumed blue.",
+          "granularity": "Every 15 minutes follows the tariff boundaries most closely."
+        }
+      },
       "reauth_confirm": {
         "title": "Sobry API key refused",
         "description": "Sobry refused the API key: it was revoked or has expired. Enter a new key, or leave the field empty to use the public prices.",
@@ -87,6 +119,38 @@
         "data_description": {
           "api_key": "Personal key of your Sobry account. To go back to the public prices later, choose them in Configure.",
           "granularity": "Every 15 minutes follows the market price most closely."
+        }
+      },
+      "classic": {
+        "title": "Classic provider",
+        "description": "EDF or another classic provider: no Sobry request is made, the prices come from your contract.",
+        "data": {
+          "classic_tariff": "Tariff"
+        }
+      },
+      "classic_prices": {
+        "title": "Prices of the contract",
+        "description": "The prices of your contract, as read on your bill, in €/kWh TTC.",
+        "data": {
+          "base_price": "Price, all day",
+          "hp_price": "Peak price (HP)",
+          "hc_price": "Off-peak price (HC)",
+          "hc_start": "Off-peak start",
+          "hc_end": "Off-peak end",
+          "tempo_blue_hp": "Blue day, peak hours",
+          "tempo_blue_hc": "Blue day, off-peak hours",
+          "tempo_white_hp": "White day, peak hours",
+          "tempo_white_hc": "White day, off-peak hours",
+          "tempo_red_hp": "Red day, peak hours",
+          "tempo_red_hc": "Red day, off-peak hours",
+          "tempo_color_entity": "Entity giving the Tempo colour of the day",
+          "granularity": "Price step"
+        },
+        "data_description": {
+          "hc_start": "Usually 22:00. The same start and end means no off-peak hours: the peak price applies all day.",
+          "hc_end": "Usually 06:00. An end before the start makes an overnight window.",
+          "tempo_color_entity": "Optional. A sensor, input_select or input_text holding blue, white or red (bleu, blanc, rouge), for example from a Tempo integration; tomorrow's colour is read from its \"tomorrow\" or \"demain\" attribute. Without it, every day is assumed blue.",
+          "granularity": "Every 15 minutes follows the tariff boundaries most closely."
         }
       }
     },
@@ -233,7 +297,15 @@
       "options": {
         "public_c5": "Public prices, contract up to 36 kVA (C5)",
         "public_c4": "Public prices, contract over 36 kVA (C4)",
-        "api_key": "My Sobry prices, with an API key"
+        "api_key": "My Sobry prices, with an API key",
+        "classic": "A classic provider (EDF...), prices read from my contract"
+      }
+    },
+    "classic_tariff": {
+      "options": {
+        "base": "Fixed price (base tariff), one price all day",
+        "hphc": "Peak / off-peak hours (HP/HC)",
+        "tempo": "EDF Tempo, blue, white and red days"
       }
     },
     "turpe": {

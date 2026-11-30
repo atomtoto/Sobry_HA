@@ -29,6 +29,44 @@ PUBLIC_SETTINGS = {
     "granularity": "hourly",
 }
 
+CLASSIC_BASE_SETTINGS = {
+    "api_key": "",
+    "classic_tariff": "base",
+    "base_price": 0.25,
+    "display": "TTC",
+    "tax_mode": "ttc",
+    "granularity": "hourly",
+}
+
+CLASSIC_HPHC_SETTINGS = {
+    "api_key": "",
+    "classic_tariff": "hphc",
+    "hp_price": 0.30,
+    "hc_price": 0.20,
+    "hc_start": "22:00:00",
+    "hc_end": "06:00:00",
+    "display": "TTC",
+    "tax_mode": "ttc",
+    "granularity": "hourly",
+}
+
+CLASSIC_TEMPO_SETTINGS = {
+    "api_key": "",
+    "classic_tariff": "tempo",
+    "tempo_blue_hp": 0.16,
+    "tempo_blue_hc": 0.12,
+    "tempo_white_hp": 0.20,
+    "tempo_white_hc": 0.16,
+    "tempo_red_hp": 0.76,
+    "tempo_red_hc": 0.20,
+    "hc_start": "22:00:00",
+    "hc_end": "06:00:00",
+    "tempo_color_entity": "sensor.tempo_color",
+    "display": "TTC",
+    "tax_mode": "ttc",
+    "granularity": "hourly",
+}
+
 WATER_HEATER = {
     "name": "Water heater",
     "mode": "cheapest_slots",

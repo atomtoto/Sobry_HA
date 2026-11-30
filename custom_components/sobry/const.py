@@ -24,7 +24,42 @@ CONF_PRICE_SOURCE = "price_source"
 PRICE_SOURCE_PUBLIC_C5 = "public_c5"
 PRICE_SOURCE_PUBLIC_C4 = "public_c4"
 PRICE_SOURCE_API_KEY = "api_key"
-PRICE_SOURCES = [PRICE_SOURCE_PUBLIC_C5, PRICE_SOURCE_PUBLIC_C4, PRICE_SOURCE_API_KEY]
+PRICE_SOURCE_CLASSIC = "classic"
+PRICE_SOURCES = [
+    PRICE_SOURCE_PUBLIC_C5,
+    PRICE_SOURCE_PUBLIC_C4,
+    PRICE_SOURCE_API_KEY,
+    PRICE_SOURCE_CLASSIC,
+]
+
+# --- Classic provider tariffs ----------------------------------------------
+# A classic provider (EDF and others) does not publish a price API Sobry can
+# read: the tariff is read on the bill and the price series is built locally,
+# without any request. ``classic_tariff`` marks those settings: its presence
+# is how the price source is recognised.
+CONF_CLASSIC_TARIFF = "classic_tariff"
+TARIFF_BASE = "base"
+TARIFF_HPHC = "hphc"
+TARIFF_TEMPO = "tempo"
+CLASSIC_TARIFFS = [TARIFF_BASE, TARIFF_HPHC, TARIFF_TEMPO]
+
+CONF_BASE_PRICE = "base_price"
+CONF_HP_PRICE = "hp_price"
+CONF_HC_PRICE = "hc_price"
+CONF_HC_START = "hc_start"
+CONF_HC_END = "hc_end"
+CONF_TEMPO_COLOR_ENTITY = "tempo_color_entity"
+
+TEMPO_COLORS = ["blue", "white", "red"]
+DEFAULT_TEMPO_COLOR = "blue"
+
+DEFAULT_BASE_PRICE = 0.25
+DEFAULT_HP_PRICE = 0.27
+DEFAULT_HC_PRICE = 0.21
+DEFAULT_TEMPO_HP_PRICES = {"blue": 0.16, "white": 0.20, "red": 0.76}
+DEFAULT_TEMPO_HC_PRICES = {"blue": 0.12, "white": 0.16, "red": 0.20}
+DEFAULT_HC_START = "22:00:00"
+DEFAULT_HC_END = "06:00:00"
 
 API_BASE_URL = "https://api.sobry.co"
 

@@ -20,8 +20,12 @@ from homeassistant.core import callback
 from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
 
+from .classic import tempo_price_key
 from .const import (
+    CLASSIC_TARIFFS,
     CONF_API_KEY,
+    CONF_BASE_PRICE,
+    CONF_CLASSIC_TARIFF,
     CONF_DISPLAY,
     CONF_EXTRA_HOURS,
     CONF_FALLBACK_END,
@@ -30,9 +34,13 @@ from .const import (
     CONF_FORCE_PRICE,
     CONF_FORCE_SKIP_NEGATIVE,
     CONF_GRANULARITY,
+    CONF_HC_END,
+    CONF_HC_PRICE,
+    CONF_HC_START,
     CONF_HOURS,
     CONF_HOURS_BY_MONTH,
     CONF_HOURS_ENTITY,
+    CONF_HP_PRICE,
     CONF_MAX_PRICE,
     CONF_MODE,
     CONF_POWER_ENTITY,
@@ -44,17 +52,25 @@ from .const import (
     CONF_SEGMENT,
     CONF_TARGET_ENTITY,
     CONF_TAX_MODE,
+    CONF_TEMPO_COLOR_ENTITY,
     CONF_THRESHOLD_PRICE,
     CONF_TURPE,
     CONF_WINDOW_END,
     CONF_WINDOW_START,
+    DEFAULT_BASE_PRICE,
     DEFAULT_GRANULARITY,
+    DEFAULT_HC_END,
+    DEFAULT_HC_PRICE,
+    DEFAULT_HC_START,
     DEFAULT_HOURS,
+    DEFAULT_HP_PRICE,
     DEFAULT_POWER_HOLD_MAX,
     DEFAULT_POWER_THRESHOLD,
     DEFAULT_PROFIL,
     DEFAULT_REQUIRE_COMPLETE_DATA,
     DEFAULT_TAX_MODE,
+    DEFAULT_TEMPO_HC_PRICES,
+    DEFAULT_TEMPO_HP_PRICES,
     DEFAULT_THRESHOLD_PRICE,
     DEFAULT_TURPE,
     DEFAULT_WINDOW_END,
@@ -75,10 +91,15 @@ from .const import (
     NAME,
     PLAN_MODES,
     PRICE_SOURCE_API_KEY,
+    PRICE_SOURCE_CLASSIC,
     PRICE_SOURCE_PUBLIC_C4,
     PRICE_SOURCE_PUBLIC_C5,
     PRICE_SOURCES,
     SUBENTRY_APPLIANCE,
+    TARIFF_BASE,
+    TARIFF_HPHC,
+    TARIFF_TEMPO,
+    TEMPO_COLORS,
 )
 from .coordinator import async_validate_api_key
 from .plan import month_hours
@@ -203,6 +224,8 @@ def _price_source(settings: Mapping[str, Any]) -> str:
     """Return where the prices of ``settings`` come from."""
     if (settings.get(CONF_API_KEY) or "").strip():
         return PRICE_SOURCE_API_KEY
+    if settings.get(CONF_CLASSIC_TARIFF) in CLASSIC_TARIFFS:
+        return PRICE_SOURCE_CLASSIC
     if settings.get(CONF_SEGMENT) == "C4":
         return PRICE_SOURCE_PUBLIC_C4
     return PRICE_SOURCE_PUBLIC_C5
@@ -253,6 +276,8 @@ def _public_settings(source: str, user_input: Mapping[str, Any]) -> dict[str, An
     # The display of the public prices and the tax mode of the API key are the
     # same choice: both are kept in step, so switching keeps it.
     return {
+        # A classic tariff left behind must not win over the public prices.
+        CONF_CLASSIC_TARIFF: "",
         CONF_SEGMENT: segment,
         CONF_TURPE: str(user_input[CONF_TURPE]).upper(),
         CONF_PROFIL: profil,
@@ -286,10 +311,96 @@ def _api_key_settings(user_input: Mapping[str, Any]) -> dict[str, Any]:
     taxes = user_input[CONF_TAX_MODE]
     return {
         CONF_API_KEY: str(user_input.get(CONF_API_KEY) or "").strip(),
+        # A classic tariff left behind must not win over the API key.
+        CONF_CLASSIC_TARIFF: "",
         CONF_DISPLAY: taxes.upper(),
         CONF_TAX_MODE: taxes,
         CONF_GRANULARITY: user_input[CONF_GRANULARITY],
     }
+
+
+def _time_str(value: Any) -> str:
+    """Return a time setting as a ``HH:MM:SS`` string."""
+    return value if isinstance(value, str) else value.isoformat()
+
+
+def _classic_schema(tariff: str, settings: Mapping[str, Any]) -> vol.Schema:
+    """Return the settings of a classic provider tariff, read on the bill."""
+    fields: dict[Any, Any] = {}
+    if tariff == TARIFF_BASE:
+        fields[_required(CONF_BASE_PRICE, settings, DEFAULT_BASE_PRICE)] = PRICE_SELECTOR
+    elif tariff == TARIFF_HPHC:
+        fields[_required(CONF_HP_PRICE, settings, DEFAULT_HP_PRICE)] = PRICE_SELECTOR
+        fields[_required(CONF_HC_PRICE, settings, DEFAULT_HC_PRICE)] = PRICE_SELECTOR
+    else:
+        for color in TEMPO_COLORS:
+            fields[
+                _required(
+                    tempo_price_key(color, False),
+                    settings,
+                    DEFAULT_TEMPO_HP_PRICES[color],
+                )
+            ] = PRICE_SELECTOR
+            fields[
+                _required(
+                    tempo_price_key(color, True),
+                    settings,
+                    DEFAULT_TEMPO_HC_PRICES[color],
+                )
+            ] = PRICE_SELECTOR
+    if tariff != TARIFF_BASE:
+        fields[_required(CONF_HC_START, settings, DEFAULT_HC_START)] = (
+            selector.TimeSelector()
+        )
+        fields[_required(CONF_HC_END, settings, DEFAULT_HC_END)] = selector.TimeSelector()
+    if tariff == TARIFF_TEMPO:
+        fields[_optional(CONF_TEMPO_COLOR_ENTITY, settings)] = selector.EntitySelector(
+            selector.EntitySelectorConfig(
+                domain=["sensor", "input_select", "input_text"]
+            )
+        )
+    fields[
+        vol.Required(
+            CONF_GRANULARITY,
+            default=settings.get(CONF_GRANULARITY) or DEFAULT_GRANULARITY,
+        )
+    ] = _select(GRANULARITIES, CONF_GRANULARITY)
+    return vol.Schema(fields)
+
+
+def _classic_settings(tariff: str, user_input: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the settings to store for a classic provider tariff."""
+    settings = {
+        # A classic tariff needs no Sobry key: an empty one wins over a key
+        # given at setup.
+        CONF_API_KEY: "",
+        CONF_CLASSIC_TARIFF: tariff,
+        # The prices of a bill are TTC.
+        CONF_DISPLAY: "TTC",
+        CONF_TAX_MODE: "ttc",
+        CONF_GRANULARITY: user_input[CONF_GRANULARITY],
+    }
+    if tariff == TARIFF_BASE:
+        settings[CONF_BASE_PRICE] = float(user_input[CONF_BASE_PRICE])
+    else:
+        if tariff == TARIFF_HPHC:
+            settings[CONF_HP_PRICE] = float(user_input[CONF_HP_PRICE])
+            settings[CONF_HC_PRICE] = float(user_input[CONF_HC_PRICE])
+        else:
+            for color in TEMPO_COLORS:
+                settings[tempo_price_key(color, False)] = float(
+                    user_input[tempo_price_key(color, False)]
+                )
+                settings[tempo_price_key(color, True)] = float(
+                    user_input[tempo_price_key(color, True)]
+                )
+        settings[CONF_HC_START] = _time_str(user_input[CONF_HC_START])
+        settings[CONF_HC_END] = _time_str(user_input[CONF_HC_END])
+        if tariff == TARIFF_TEMPO:
+            settings[CONF_TEMPO_COLOR_ENTITY] = str(
+                user_input.get(CONF_TEMPO_COLOR_ENTITY) or ""
+            ).strip()
+    return settings
 
 
 class SobryPriceSteps:
@@ -300,6 +411,7 @@ class SobryPriceSteps:
     """
 
     _source = PRICE_SOURCE_PUBLIC_C5
+    _classic_tariff = TARIFF_BASE
 
     def _current_settings(self) -> Mapping[str, Any]:
         """Return the settings in force."""
@@ -310,11 +422,13 @@ class SobryPriceSteps:
         raise NotImplementedError
 
     async def async_step_source(self, user_input=None):
-        """Choose between the public prices and those of a Sobry account."""
+        """Choose where the prices come from."""
         if user_input is not None:
             self._source = user_input[CONF_PRICE_SOURCE]
             if self._source == PRICE_SOURCE_API_KEY:
                 return await self.async_step_api_key()
+            if self._source == PRICE_SOURCE_CLASSIC:
+                return await self.async_step_classic()
             return await self.async_step_public()
 
         return self.async_show_form(
@@ -337,6 +451,41 @@ class SobryPriceSteps:
         return self.async_show_form(
             step_id="public",
             data_schema=_public_schema(self._source, self._current_settings()),
+        )
+
+    async def async_step_classic(self, user_input=None):
+        """Choose the tariff of a classic provider, such as EDF."""
+        if user_input is not None:
+            self._classic_tariff = user_input[CONF_CLASSIC_TARIFF]
+            return await self.async_step_classic_prices()
+
+        current = self._current_settings().get(CONF_CLASSIC_TARIFF)
+        return self.async_show_form(
+            step_id="classic",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_CLASSIC_TARIFF,
+                        default=(
+                            current if current in CLASSIC_TARIFFS else TARIFF_BASE
+                        ),
+                    ): _select(CLASSIC_TARIFFS, CONF_CLASSIC_TARIFF, list_mode=True),
+                }
+            ),
+        )
+
+    async def async_step_classic_prices(self, user_input=None):
+        """Set the prices of the chosen tariff, as read on the bill."""
+        if user_input is not None:
+            return self._async_save_settings(
+                _classic_settings(self._classic_tariff, user_input)
+            )
+
+        return self.async_show_form(
+            step_id="classic_prices",
+            data_schema=_classic_schema(
+                self._classic_tariff, self._current_settings()
+            ),
         )
 
     async def async_step_api_key(self, user_input=None):

@@ -19,6 +19,7 @@ from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
+from .classic import classic_payload, is_classic_source
 from .const import (
     API_BASE_URL,
     CONF_API_KEY,
@@ -244,12 +245,59 @@ class SobryDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return self._entries.get(slot.start, {})
 
     async def _async_update_data(self) -> dict[str, Any]:
-        """Fetch data from Sobry API."""
+        """Fetch the prices from the Sobry API, or build them locally."""
         data = self.settings
-        api_key = (data.get(CONF_API_KEY) or "").strip()
         # Prices are published per day in France, whatever the zone of Home
         # Assistant or of the host.
         today = dt_util.now(_SOBRY_TIME_ZONE).date()
+
+        if is_classic_source(data):
+            # A classic provider (EDF and others) has no price API to read:
+            # the series is built from the tariff of the bill, without any
+            # request.
+            payload, statistics, pricing_metadata, sorted_prices = classic_payload(
+                self.hass, data, today
+            )
+        else:
+            payload, statistics, pricing_metadata, sorted_prices = (
+                await self._async_api_payload(data, today)
+            )
+
+        if not any(extract_price(item) is not None for item in sorted_prices):
+            # No usable timestamp, or not a single price.
+            raise UpdateFailed(translation_domain=DOMAIN, translation_key="no_data")
+
+        # The prices of the evening before stay available for planning after
+        # midnight, whatever the API still serves.
+        planning_prices = merge_price_entries(
+            (self.data or {}).get("planning_prices") or [],
+            sorted_prices,
+            dt_util.start_of_local_day(dt_util.now().date() - timedelta(days=1)),
+        )
+        # Exposed as before: the priced entries from today on, tomorrow
+        # included once published, without the placeholders of the hours
+        # that are not.
+        start_of_today = datetime.combine(today, time(0), tzinfo=_SOBRY_TIME_ZONE)
+        published = [
+            item
+            for item in sorted_prices
+            if entry_start(item) >= start_of_today and extract_price(item) is not None
+        ]
+
+        return {
+            "raw_payload": payload,
+            "prices": published,
+            "planning_prices": planning_prices,
+            "statistics": statistics,
+            "count": len(published),
+            "pricing_metadata": pricing_metadata,
+        }
+
+    async def _async_api_payload(
+        self, data: Mapping[str, Any], today: date
+    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], list[dict[str, Any]]]:
+        """Return the payload of a Sobry API answer, prices sorted by start."""
+        api_key = (data.get(CONF_API_KEY) or "").strip()
         url, params, headers = build_request(data, today)
 
         session = async_get_clientsession(self.hass)
@@ -332,32 +380,4 @@ class SobryDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             normalized_prices.append({**item, "timestamp": item_dt.isoformat()})
 
         sorted_prices = sorted(normalized_prices, key=entry_start)
-        if not any(extract_price(item) is not None for item in sorted_prices):
-            # No usable timestamp, or not a single price.
-            raise UpdateFailed(translation_domain=DOMAIN, translation_key="no_data")
-
-        # The prices of the evening before stay available for planning after
-        # midnight, whatever the API still serves.
-        planning_prices = merge_price_entries(
-            (self.data or {}).get("planning_prices") or [],
-            sorted_prices,
-            dt_util.start_of_local_day(dt_util.now().date() - timedelta(days=1)),
-        )
-        # Exposed as before: the priced entries from today on, tomorrow
-        # included once published, without the placeholders of the hours
-        # that are not.
-        start_of_today = datetime.combine(today, time(0), tzinfo=_SOBRY_TIME_ZONE)
-        published = [
-            item
-            for item in sorted_prices
-            if entry_start(item) >= start_of_today and extract_price(item) is not None
-        ]
-
-        return {
-            "raw_payload": payload,
-            "prices": published,
-            "planning_prices": planning_prices,
-            "statistics": statistics,
-            "count": len(published),
-            "pricing_metadata": pricing_metadata,
-        }
+        return payload, statistics, pricing_metadata, sorted_prices

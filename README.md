@@ -13,6 +13,8 @@ Sobry Energy integration for Home Assistant Community Store (HACS), based on the
 - Pulls electricity prices from `https://api.sobry.co/api/prices/raw`
 - Supports Sobry pricing options (`segment`, `turpe`, `profil`, `display`)
 - Supports Sobry API key mode for personalized prices (`/v2/user/daily-prices`)
+- Supports classic providers (EDF and others) with the tariff read on the
+  bill: fixed price, HP/HC or Tempo, built locally without any request
 - Creates Home Assistant sensors, grouped on a *Sobry* device, for:
   - Current price, which changes on every slot boundary, not only when the
     API is polled, and keeps long-term statistics
@@ -341,6 +343,29 @@ to the public prices.
 The integration also supports v2 parameters internally:
 - `granularity` mapped to `15m` or `1h`
 - `taxMode` (`ttc`/`ht`)
+
+## Classic provider (EDF and others)
+
+Choose *A classic provider (EDF...), prices read from my contract* in the price
+source step — when adding the integration, or later in **Configure** — to use a
+contract that has no price API Sobry can read. No request is made: the price
+series is built locally from the tariff, read on the bill in €/kWh TTC:
+
+- **Fixed price (base)**: one price, all day
+- **HP/HC**: a peak and an off-peak price, with the off-peak window (22:00 →
+  06:00 by default; the same start and end means no off-peak hours)
+- **EDF Tempo**: the six blue/white/red × HP/HC prices, with the off-peak
+  window, and optionally an entity (sensor, `input_select`, `input_text`)
+  holding the colour of the day — `blue`/`white`/`red` or
+  `bleu`/`blanc`/`rouge`, for example from a Tempo integration. Tomorrow's
+  colour is read from its `tomorrow` or `demain` attribute when present;
+  without an entity, every day is assumed blue
+
+Everything else works as with the Sobry prices: the price sensors, the
+appliance plans and the `get_cheapest_slots` service all run on the generated
+series, so an HP/HC contract plans its runs in the off-peak hours and a Tempo
+contract avoids the red days. The tariff in force is exposed in the
+`pricing_metadata` attribute of the current price sensor.
 
 ## Releasing
 

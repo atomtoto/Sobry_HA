@@ -153,6 +153,193 @@ async def test_blank_api_key(hass: HomeAssistant) -> None:
     assert result["errors"] == {"api_key": "invalid_api_key"}
 
 
+async def test_classic_base_prices(hass: HomeAssistant) -> None:
+    """A fixed tariff asks one price, read on the bill."""
+    result = await _start(hass, "classic")
+    assert result["step_id"] == "classic"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"classic_tariff": "base"}
+    )
+    assert result["step_id"] == "classic_prices"
+    assert set(result["data_schema"].schema) == {"base_price", "granularity"}
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"base_price": 0.3, "granularity": "hourly"}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == {
+        "api_key": "",
+        "classic_tariff": "base",
+        "base_price": 0.3,
+        "display": "TTC",
+        "tax_mode": "ttc",
+        "granularity": "hourly",
+    }
+
+
+async def test_classic_hphc_prices(hass: HomeAssistant) -> None:
+    """HP/HC asks the two prices and the off-peak window."""
+    result = await _start(hass, "classic")
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"classic_tariff": "hphc"}
+    )
+    assert result["step_id"] == "classic_prices"
+    assert set(result["data_schema"].schema) == {
+        "hp_price",
+        "hc_price",
+        "hc_start",
+        "hc_end",
+        "granularity",
+    }
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            "hp_price": 0.3,
+            "hc_price": 0.2,
+            "hc_start": "22:00:00",
+            "hc_end": "06:00:00",
+            "granularity": "quarter_hourly",
+        },
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == {
+        "api_key": "",
+        "classic_tariff": "hphc",
+        "hp_price": 0.3,
+        "hc_price": 0.2,
+        "hc_start": "22:00:00",
+        "hc_end": "06:00:00",
+        "display": "TTC",
+        "tax_mode": "ttc",
+        "granularity": "quarter_hourly",
+    }
+
+
+async def test_classic_tempo_prices(hass: HomeAssistant) -> None:
+    """Tempo asks the six prices, the off-peak window and the colour entity."""
+    result = await _start(hass, "classic")
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"classic_tariff": "tempo"}
+    )
+    assert result["step_id"] == "classic_prices"
+    assert set(result["data_schema"].schema) == {
+        "tempo_blue_hp",
+        "tempo_blue_hc",
+        "tempo_white_hp",
+        "tempo_white_hc",
+        "tempo_red_hp",
+        "tempo_red_hc",
+        "hc_start",
+        "hc_end",
+        "tempo_color_entity",
+        "granularity",
+    }
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            "tempo_blue_hp": 0.16,
+            "tempo_blue_hc": 0.12,
+            "tempo_white_hp": 0.2,
+            "tempo_white_hc": 0.16,
+            "tempo_red_hp": 0.76,
+            "tempo_red_hc": 0.2,
+            "hc_start": "22:00:00",
+            "hc_end": "06:00:00",
+            "tempo_color_entity": "sensor.tempo_color",
+            "granularity": "hourly",
+        },
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == {
+        "api_key": "",
+        "classic_tariff": "tempo",
+        "tempo_blue_hp": 0.16,
+        "tempo_blue_hc": 0.12,
+        "tempo_white_hp": 0.2,
+        "tempo_white_hc": 0.16,
+        "tempo_red_hp": 0.76,
+        "tempo_red_hc": 0.2,
+        "hc_start": "22:00:00",
+        "hc_end": "06:00:00",
+        "tempo_color_entity": "sensor.tempo_color",
+        "display": "TTC",
+        "tax_mode": "ttc",
+        "granularity": "hourly",
+    }
+
+
+async def test_options_switch_to_classic_and_back(hass: HomeAssistant) -> None:
+    """The options switch to a classic tariff, then back to the public prices."""
+    entry = sobry_entry()
+    entry.add_to_hass(hass)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"price_source": "classic"}
+    )
+    assert result["step_id"] == "classic"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"classic_tariff": "hphc"}
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            "hp_price": 0.3,
+            "hc_price": 0.2,
+            "hc_start": "22:00:00",
+            "hc_end": "06:00:00",
+            "granularity": "hourly",
+        },
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options["classic_tariff"] == "hphc"
+    assert entry.options["api_key"] == ""
+
+    # The source step now suggests the classic provider.
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    schema = result["data_schema"].schema
+    default = next(key for key in schema if key == "price_source").default()
+    assert default == "classic"
+
+    # Back to the public prices: the classic tariff is dropped.
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"price_source": "public_c5"}
+    )
+    assert result["step_id"] == "public"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {"turpe": "cu4", "profil": "particulier", "display": "ttc", "granularity": "hourly"},
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options["classic_tariff"] == ""
+    assert entry.options["segment"] == "C5"
+
+
+async def test_options_classic_clears_the_api_key(hass: HomeAssistant) -> None:
+    """Switching to a classic tariff empties a key given at setup."""
+    entry = sobry_entry(data={**PUBLIC_SETTINGS, "api_key": "secret"})
+    entry.add_to_hass(hass)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    schema = result["data_schema"].schema
+    default = next(key for key in schema if key == "price_source").default()
+    assert default == "api_key"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"price_source": "classic"}
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"classic_tariff": "base"}
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"base_price": 0.25, "granularity": "hourly"}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options["api_key"] == ""
+    assert entry.options["classic_tariff"] == "base"
+
+
 async def test_single_instance(hass: HomeAssistant) -> None:
     """Sobry is set up once."""
     sobry_entry().add_to_hass(hass)
