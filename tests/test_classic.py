@@ -9,6 +9,8 @@ from freezegun.api import FrozenDateTimeFactory
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
 from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import entity_registry as er
 
 from custom_components.sobry.classic import (
     build_classic_entries,
@@ -242,6 +244,62 @@ async def test_classic_tempo_reads_the_color_entity(
     evening_tomorrow = datetime(2026, 1, 16, 23, 0, tzinfo=PARIS).astimezone(UTC)
     assert slots[noon_tomorrow].price == 0.16  # blue, HP
     assert slots[evening_tomorrow].price == 0.12  # blue, HC
+
+
+async def test_switching_provider_changes_the_current_price_sensor(
+    hass: HomeAssistant, paris: FrozenDateTimeFactory, public_api: AiohttpClientMocker
+) -> None:
+    """The same current price sensor follows the provider chosen in Configure."""
+    entry = sobry_entry()
+    await setup_entry(hass, entry)
+    sensor = "sensor.sobry_current_price"
+    registry = er.async_get(hass)
+    unique_id = registry.async_get(sensor).unique_id
+    # The public price in force at 10:30.
+    assert hass.states.get(sensor).state == "0.05"
+    calls = public_api.call_count
+
+    # Switch to a classic provider with a fixed price.
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"price_source": "classic"}
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"classic_tariff": "base"}
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"base_price": 0.42, "granularity": "hourly"}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+
+    # Same entity, same unique id, now priced by the tariff, without a request.
+    assert registry.async_get(sensor).unique_id == unique_id
+    assert hass.states.get(sensor).state == "0.42"
+    assert public_api.call_count == calls
+    metadata = hass.states.get(sensor).attributes["pricing_metadata"]
+    assert metadata["source"] == "classic"
+    assert metadata["tariff"] == "base"
+
+    # Back to the public prices: the sensor follows the new source again.
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"price_source": "public_c5"}
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            "turpe": "cu4",
+            "profil": "particulier",
+            "display": "ttc",
+            "granularity": "hourly",
+        },
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert registry.async_get(sensor).unique_id == unique_id
+    assert hass.states.get(sensor).state == "0.05"
+    assert public_api.call_count == calls + 1
 
 
 async def test_classic_plan_runs_during_offpeak(
