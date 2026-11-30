@@ -258,5 +258,9 @@ async def test_classic_plan_runs_during_offpeak(
     assert plan.next_start == datetime(2026, 1, 15, 21, 0, tzinfo=UTC)
     state = hass.states.get("binary_sensor.water_heater")
     assert state.state == "off"
-    assert state.attributes["windows"][0]["start"] == "2026-01-15T22:00:00+01:00"
-    assert state.attributes["windows"][0]["end"] == "2026-01-16T06:00:00+01:00"
+    # Every planned run is priced off-peak, including the one that started
+    # at 22:00 yesterday and the one starting at 22:00 today.
+    windows = state.attributes["windows"]
+    assert all(window["price"] == 0.2 for window in windows)
+    assert "2026-01-15T00:00:00+01:00" in [w["start"] for w in windows]
+    assert "2026-01-15T22:00:00+01:00" in [w["start"] for w in windows]

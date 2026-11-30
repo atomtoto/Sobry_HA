@@ -57,6 +57,7 @@ async def test_public_c5_prices(hass: HomeAssistant) -> None:
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Sobry Energy"
     assert result["data"] == {
+        "classic_tariff": "",
         "segment": "C5",
         "turpe": "MU4",
         "profil": "pro",
@@ -76,6 +77,7 @@ async def test_public_c4_prices(hass: HomeAssistant) -> None:
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == {
+        "classic_tariff": "",
         "segment": "C4",
         "turpe": "LU",
         "profil": "pro",
@@ -100,6 +102,7 @@ async def test_api_key_prices(
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == {
         "api_key": "secret",
+        "classic_tariff": "",
         "display": "TTC",
         "tax_mode": "ttc",
         "granularity": "hourly",
@@ -370,6 +373,7 @@ async def test_options_switch_to_api_key_and_back(
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options == {
         "api_key": "secret",
+        "classic_tariff": "",
         "display": "HT",
         "tax_mode": "ht",
         "granularity": "quarter_hourly",
