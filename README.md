@@ -356,10 +356,11 @@ series is built locally from the tariff, read on the bill in €/kWh TTC:
   06:00 by default; the same start and end means no off-peak hours)
 - **EDF Tempo**: the six blue/white/red × HP/HC prices, with the off-peak
   window, and optionally an entity (sensor, `input_select`, `input_text`)
-  holding the colour of the day — `blue`/`white`/`red` or
-  `bleu`/`blanc`/`rouge`, for example from a Tempo integration. Tomorrow's
-  colour is read from its `tomorrow` or `demain` attribute when present;
-  without an entity, every day is assumed blue
+  holding today's calendar label (not the currently billed colour before
+  06:00) — `blue`/`white`/`red` or `bleu`/`blanc`/`rouge`. Sobry reads
+  `tomorrow`/`demain` and `yesterday`/`hier` when available and remembers known
+  colours across restarts. A colour applies from 06:00 to 06:00 (Europe/Paris);
+  an unknown date still falls back to blue
 
 Everything else works as with the Sobry prices: the price sensors, the
 appliance plans and the `get_cheapest_slots` service all run on the generated

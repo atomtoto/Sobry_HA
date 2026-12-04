@@ -19,10 +19,11 @@ from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .classic import classic_payload, is_classic_source
+from .classic import TempoColorHistory, classic_payload, is_classic_source
 from .const import (
     API_BASE_URL,
     CONF_API_KEY,
+    CONF_CLASSIC_TARIFF,
     CONF_DISPLAY,
     CONF_GRANULARITY,
     CONF_PROFIL,
@@ -37,6 +38,7 @@ from .const import (
     DEFAULT_TURPE,
     DOMAIN,
     NAME,
+    TARIFF_TEMPO,
 )
 from .planner import (
     PriceSlot,
@@ -168,6 +170,7 @@ class SobryDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     config_entry: ConfigEntry
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        self._tempo_history = TempoColorHistory(hass, entry.entry_id)
         self._slots: list[PriceSlot] = []
         self._slots_source: list[Any] | None = None
         self._entries: dict[datetime, dict[str, Any]] = {}
@@ -255,8 +258,13 @@ class SobryDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # A classic provider (EDF and others) has no price API to read:
             # the series is built from the tariff of the bill, without any
             # request.
+            colors = (
+                await self._tempo_history.async_colors(data, today)
+                if data.get(CONF_CLASSIC_TARIFF) == TARIFF_TEMPO
+                else {}
+            )
             payload, statistics, pricing_metadata, sorted_prices = classic_payload(
-                self.hass, data, today
+                data, today, colors
             )
         else:
             payload, statistics, pricing_metadata, sorted_prices = (

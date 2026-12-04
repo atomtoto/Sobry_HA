@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -32,10 +33,10 @@ from .const import (
     DEFAULT_HC_END,
     DEFAULT_HC_START,
     DEFAULT_TEMPO_COLOR,
+    DOMAIN,
     PRICE_SOURCE_CLASSIC,
     TARIFF_BASE,
     TARIFF_HPHC,
-    TARIFF_TEMPO,
 )
 
 # Yesterday, today and tomorrow: the same horizon as the public request.
@@ -48,9 +49,9 @@ _LOGGER = logging.getLogger(__name__)
 # Assistant or of the host.
 CLASSIC_TIME_ZONE = ZoneInfo("Europe/Paris")
 
-# Attributes of the colour entity that may hold tomorrow's colour, depending
-# on the integration behind it.
-TEMPO_TOMORROW_ATTRIBUTES = ("tomorrow", "demain")
+TEMPO_DAY_START = time(6)
+# Optional attributes for adjacent calendar dates, depending on the source.
+_TEMPO_ADJACENT_DAYS = ((-1, ("yesterday", "hier")), (1, ("tomorrow", "demain")))
 
 _TEMPO_COLOR_ALIASES = {
     "blue": "blue",
@@ -131,8 +132,11 @@ def classic_price(
     )
     if tariff == TARIFF_HPHC:
         return _as_float(settings.get(CONF_HC_PRICE if offpeak else CONF_HP_PRICE))
-    # Tempo: the price depends on the colour of the day and the hour type.
-    color = (colors or {}).get(local.date()) or DEFAULT_TEMPO_COLOR
+    # A Tempo tariff day runs from 06:00 to 06:00 in Europe/Paris.
+    tariff_day = local.date()
+    if local.time() < TEMPO_DAY_START:
+        tariff_day -= timedelta(days=1)
+    color = (colors or {}).get(tariff_day) or DEFAULT_TEMPO_COLOR
     return _as_float(settings.get(tempo_price_key(color, offpeak)))
 
 
@@ -175,18 +179,13 @@ def build_classic_entries(
 
 
 def classic_payload(
-    hass: HomeAssistant, settings: Mapping[str, Any], today: date
+    settings: Mapping[str, Any], today: date, colors: Mapping[date, str]
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], list[dict[str, Any]]]:
     """Return the coordinator payload of a classic tariff around ``today``.
 
     The shape matches an API answer: ``payload``, ``statistics``,
     ``pricing_metadata`` and the sorted price entries.
     """
-    colors = (
-        tempo_colors(hass, settings, today)
-        if settings.get(CONF_CLASSIC_TARIFF) == TARIFF_TEMPO
-        else {}
-    )
     entries = build_classic_entries(
         settings, today - timedelta(days=1), CLASSIC_PRICE_DAYS, colors
     )
@@ -209,9 +208,8 @@ def tempo_colors(
 ) -> dict[date, str]:
     """Return the Tempo colours read from the configured entity.
 
-    Today's colour is the state of the entity; tomorrow's, when the
-    integration behind it publishes it, is one of its attributes. Days left
-    without a colour fall back to blue, by far the most common one.
+    The state labels today's calendar date. Yesterday and tomorrow may be
+    provided as attributes, depending on the source integration.
     """
     colors: dict[date, str] = {}
     entity_id = str(settings.get(CONF_TEMPO_COLOR_ENTITY) or "").strip()
@@ -220,7 +218,7 @@ def tempo_colors(
     state = hass.states.get(entity_id)
     if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
         _LOGGER.warning(
-            "Tempo colour entity %s is %s, blue days are assumed",
+            "Tempo colour entity %s is %s, missing dates fall back to blue",
             entity_id,
             state.state if state else "missing",
         )
@@ -228,15 +226,54 @@ def tempo_colors(
     color = parse_tempo_color(state.state)
     if color:
         colors[today] = color
-    for key in TEMPO_TOMORROW_ATTRIBUTES:
-        if key in state.attributes:
-            following = parse_tempo_color(state.attributes[key])
-            if following:
-                colors[today + timedelta(days=1)] = following
-            break
+    for offset, keys in _TEMPO_ADJACENT_DAYS:
+        for key in keys:
+            if adjacent := parse_tempo_color(state.attributes.get(key)):
+                colors[today + timedelta(days=offset)] = adjacent
+                break
     if not colors:
         _LOGGER.warning(
-            "Tempo colour entity %s gave no usable colour, blue days are assumed",
+            "Tempo colour entity %s gave no usable colour, missing dates fall back to blue",
             entity_id,
         )
     return colors
+
+
+class TempoColorHistory:
+    """Keep enough dated colours to rebuild overnight prices after a restart."""
+
+    def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
+        self.hass = hass
+        self.store = Store[dict[str, Any]](hass, 1, f"{DOMAIN}.{entry_id}.tempo_colors")
+        self.saved: dict[str, Any] | None = None
+
+    async def async_colors(
+        self, settings: Mapping[str, Any], today: date
+    ) -> dict[date, str]:
+        """Merge the selected entity's values with its saved calendar labels."""
+        entity_id = str(settings.get(CONF_TEMPO_COLOR_ENTITY) or "").strip()
+        if not entity_id:
+            return {}
+        if self.saved is None:
+            self.saved = await self.store.async_load() or {}
+        cached = (
+            self.saved.get("colors", {})
+            if self.saved.get("entity_id") == entity_id
+            else {}
+        )
+        # The first six hours of yesterday's slots belong to the day before.
+        dates = [today + timedelta(days=offset) for offset in range(-2, 2)]
+        colors = {
+            day: color
+            for day in dates
+            if (color := parse_tempo_color(cached.get(day.isoformat())))
+        }
+        colors.update(tempo_colors(self.hass, settings, today))
+        saved = {
+            "entity_id": entity_id,
+            "colors": {day.isoformat(): color for day, color in colors.items()},
+        }
+        if saved != self.saved:
+            await self.store.async_save(saved)
+            self.saved = saved
+        return colors

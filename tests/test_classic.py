@@ -116,6 +116,23 @@ def test_classic_price_tempo() -> None:
     )
 
 
+def test_tempo_keeps_fridays_color_until_6_on_saturday() -> None:
+    """A red Friday stays red in off-peak hours until the white Saturday starts."""
+    friday = date(2026, 1, 16)
+    saturday = friday + timedelta(days=1)
+    colors = {friday: "red", saturday: "white"}
+    expected = [
+        (friday, time(23, 45), 0.20),
+        (saturday, time(0), 0.20),
+        (saturday, time(5, 45), 0.20),
+        (saturday, time(6), 0.25),
+    ]
+    settings = {**CLASSIC_TEMPO_SETTINGS, "tempo_white_hp": 0.25}
+    for day, hour, price in expected:
+        moment = datetime.combine(day, hour, tzinfo=PARIS).astimezone(UTC)
+        assert classic_price(settings, moment, colors) == price
+
+
 def test_build_classic_entries_hphc() -> None:
     """Three local days, one entry per slot, with the UTC timestamp."""
     entries = build_classic_entries(CLASSIC_HPHC_SETTINGS, date(2026, 1, 14), 3)
@@ -244,6 +261,39 @@ async def test_classic_tempo_reads_the_color_entity(
     evening_tomorrow = datetime(2026, 1, 16, 23, 0, tzinfo=PARIS).astimezone(UTC)
     assert slots[noon_tomorrow].price == 0.16  # blue, HP
     assert slots[evening_tomorrow].price == 0.12  # blue, HC
+
+
+async def test_classic_tempo_keeps_previous_colour_after_reload(
+    hass: HomeAssistant, paris: FrozenDateTimeFactory
+) -> None:
+    """The live price sensor keeps Friday's known colour on a Saturday reload."""
+    friday = date(2026, 1, 16)
+    saturday = friday + timedelta(days=1)
+    paris.move_to(datetime.combine(friday, time(23, 45), tzinfo=PARIS))
+    hass.states.async_set("sensor.tempo_color", "rouge", {"tomorrow": "blanc"})
+    entry = sobry_entry(
+        data={
+            **CLASSIC_TEMPO_SETTINGS,
+            "granularity": "quarter_hourly",
+            "tempo_white_hp": 0.25,
+        }
+    )
+    await setup_entry(hass, entry)
+    sensor = "sensor.sobry_current_price"
+    assert hass.states.get(sensor).state == "0.2"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+    paris.move_to(datetime.combine(saturday, time(0), tzinfo=PARIS))
+    # No yesterday attribute: a new coordinator must recover Friday from disk.
+    hass.states.async_set("sensor.tempo_color", "blanc")
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(sensor).state == "0.2"
+    coordinator = entry.runtime_data.coordinator
+    for hour, expected in ((time(5, 45), 0.20), (time(6), 0.25)):
+        slot = coordinator.slot_at(datetime.combine(saturday, hour, tzinfo=PARIS))
+        assert slot is not None
+        assert slot.price == expected
 
 
 async def test_switching_provider_changes_the_current_price_sensor(
